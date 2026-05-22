@@ -324,15 +324,27 @@ function makeQuestion(type, wordObj, allWords) {
  * Build exactly `count` questions of a given type from a lesson.
  * Words are cycled if the lesson has fewer words than `count`.
  *
- * type = "mix"  → one question per game type, varied words
- * type = other  → all questions of that type, varied words
+ * type       = "mix"  → one question per game type, varied words
+ * type       = other  → all questions of that type, varied words
+ * recentWords = string[] of recently used words to avoid (best-effort)
  */
-export function buildTypedQuestions(lesson = null, type = "mix", count = 5) {
+export function buildTypedQuestions(lesson = null, type = "mix", count = 5, recentWords = []) {
   const targetLesson = lesson ?? VOCAB_BOOKS[0].lessons[0];
   const words = targetLesson.words;
 
-  // Pick `count` unique words at random (no repeats within a session)
-  const picked = shuffle(words).slice(0, count);
+  /* ── Build a "fresh" pool that excludes recently used words ─────── */
+  const recentSet = new Set((recentWords || []).map(w => w.toLowerCase()));
+  const freshWords = words.filter(w => !recentSet.has(w.word.toLowerCase()));
+  // Use fresh words if we have enough; fall back to the full pool so the
+  // game never has fewer questions than requested.
+  const preferredPool = (pool, need) =>
+    freshWords.filter(w => pool.includes(w)).length >= need
+      ? freshWords.filter(w => pool.includes(w))
+      : pool;
+
+  // Pick `count` unique words, preferring words not recently used
+  const mainPool = preferredPool(words, Math.min(count, words.length));
+  const picked   = shuffle(mainPool).slice(0, count);
 
   if (type === "mix") {
     const mixTypes = shuffle(["definition", "listen", "spell", "hangman", "unscramble", "flashcard"]);
@@ -352,23 +364,27 @@ export function buildTypedQuestions(lesson = null, type = "mix", count = 5) {
   if (type === "wordpuzzle")    return picked.map(w => makeWordPuzzleQuestion(w));
   if (type === "letterdrop")    return picked.map(w => makeLetterDropQuestion(w));
 
-  // Multi-pair games: 5 rounds × 4 pairs each
+  // Multi-pair games: 5 rounds × 4 pairs each — use fresh words first
   if (type === "quickmatch" || type === "wordpairs" || type === "memorymatch") {
     const PAIRS = 4;
-    const pool  = shuffle(words);
+    const mpPool = shuffle(preferredPool(words, PAIRS));
     return Array.from({ length: count }, (_, i) => {
-      const slice = pool.slice(i * PAIRS, (i + 1) * PAIRS);
-      const chunk = slice.length >= 2 ? slice : pool.slice(0, Math.min(PAIRS, pool.length));
+      const slice = mpPool.slice(i * PAIRS, (i + 1) * PAIRS);
+      const chunk = slice.length >= 2 ? slice : mpPool.slice(0, Math.min(PAIRS, mpPool.length));
       return makeMultiPairQuestion(type, chunk);
     });
   }
 
-  // Word Hunt: single round with several words hidden in a grid
-  // Only include words that fit in the 8-column grid (≤ 8 characters)
+  // Word Hunt: single round — prefer fresh words that also fit in the 8-col grid
   if (type === "wordhunt") {
-    const fittable = words.filter(w => w.word.length <= 8);
-    const pool = fittable.length >= 2 ? fittable : words;
-    const huntWords = shuffle(pool).slice(0, Math.min(5, pool.length));
+    const fittable     = words.filter(w => w.word.length <= 8);
+    const freshFittable = fittable.filter(w => !recentSet.has(w.word.toLowerCase()));
+    // Priority: fresh + fittable → all fittable → all words (last resort)
+    const huntPool =
+      freshFittable.length >= 2 ? freshFittable :
+      fittable.length     >= 2 ? fittable :
+      words;
+    const huntWords = shuffle(huntPool).slice(0, Math.min(5, huntPool.length));
     return [makeWordHuntQuestion(huntWords)];
   }
 

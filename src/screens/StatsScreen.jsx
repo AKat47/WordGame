@@ -3,6 +3,7 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_SERIF, FONT_SANS } from "../data/themes";
 import Icon from "../components/Icon";
 import { saveProgress } from "../utils/progress";
+import { clearRecentWords } from "../utils/recentWords";
 
 const DEFAULT_PROGRESS = { xp: 0, gems: 0, streak: 0, lastPlayedDate: null, gameStats: {}, history: [] };
 
@@ -174,6 +175,7 @@ export default function StatsScreen({ progress, onBack, onReset }) {
 
   const handleReset = () => {
     saveProgress(DEFAULT_PROGRESS);
+    clearRecentWords();
     onReset?.(DEFAULT_PROGRESS);
     setConfirming(false);
   };

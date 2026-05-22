@@ -4,6 +4,7 @@ import { FONT_SERIF, FONT_SANS } from "../data/themes";
 import { buildTypedQuestions } from "../data/questions";
 import { loadProgress, saveProgress, syncFromServer, recordGameResult, getGameStat } from "../utils/progress";
 import { loadUserWords, syncWordsFromServer } from "../utils/userWords";
+import { getRecentWords, addRecentWords } from "../utils/recentWords";
 import LessonRunner     from "./LessonRunner";
 import CompletionScreen from "./CompletionScreen";
 import Icon from "../components/Icon";
@@ -165,8 +166,10 @@ export default function LessonScreen({ onGoAddWords, onGoStats, onProgressChange
   const [userWords,  setUserWords]  = useState(() => loadUserWords());
 
   /* ── Scroll position save/restore when entering/leaving a game ──── */
-  const scrollRef   = useRef(null); // ref to the scrollable list container
-  const savedScroll = useRef(0);
+  const scrollRef    = useRef(null); // ref to the scrollable list container
+  const savedScroll  = useRef(0);
+  /* ── Store the active question set so we can record used words ───── */
+  const questionsRef = useRef([]);
 
   /* ── Always play from user's own word bank ──────────────────────── */
   const activeLesson = { title: "Word Bank", words: userWords };
@@ -203,12 +206,16 @@ export default function LessonScreen({ onGoAddWords, onGoStats, onProgressChange
     return () => { mounted = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const roundCount   = Math.min(ROUNDS, activeLesson.words.length);
-  const getQuestions = (type) => buildTypedQuestions(activeLesson, type, roundCount);
+  const roundCount = Math.min(ROUNDS, activeLesson.words.length);
 
-  /* Save scroll before entering a game; restore after exiting */
+  /* Build questions, passing recently used words so they're de-prioritised */
+  const buildQuestions = (type) =>
+    buildTypedQuestions(activeLesson, type, roundCount, getRecentWords());
+
+  /* Save scroll + generate (and cache) questions before entering a game */
   const startPlaying = (type) => {
-    savedScroll.current = scrollRef.current?.scrollTop ?? 0;
+    savedScroll.current    = scrollRef.current?.scrollTop ?? 0;
+    questionsRef.current   = buildQuestions(type);
     setPlaying(type);
   };
 
@@ -221,6 +228,16 @@ export default function LessonScreen({ onGoAddWords, onGoStats, onProgressChange
   };
 
   const handleComplete = (stats) => {
+    // Record which words were used so future games avoid them
+    const usedWords = [
+      ...new Set(
+        questionsRef.current
+          .flatMap(q => [q.word, q.correct])
+          .filter(w => typeof w === "string" && w !== "done" && w.length > 0)
+      ),
+    ];
+    addRecentWords(usedWords);
+
     const updated = recordGameResult(progress, playing, stats);
     saveProgress(updated);
     setProgress(updated);
@@ -232,7 +249,7 @@ export default function LessonScreen({ onGoAddWords, onGoStats, onProgressChange
   if (playing) {
     return (
       <LessonRunner
-        questions={getQuestions(playing)}
+        questions={questionsRef.current}
         onExit={stopPlaying}
         onComplete={handleComplete}
       />
