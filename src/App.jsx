@@ -97,6 +97,8 @@ function LoadingScreen({ fading }) {
         alignItems: "center", justifyContent: "center",
         gap: 0,
         animation: "fadeIn 300ms ease",
+        // Stop blocking taps the moment the fade-out begins
+        pointerEvents: fading ? "none" : "auto",
       }}
     >
       {/* Animated title letters */}
