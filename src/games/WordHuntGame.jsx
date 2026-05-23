@@ -1,10 +1,61 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTheme } from "../context/ThemeContext";
 import { FONT_SERIF } from "../data/themes";
 
+const TOTAL_SECONDS = 120; // 2 minutes
+
+/* ── Countdown timer bar ─────────────────────────────────────────── */
+function CountdownTimer({ totalSeconds, onExpire, frozen }) {
+  const { theme: t } = useTheme();
+  const [secsLeft, setSecsLeft] = useState(totalSeconds);
+  const expiredFired = useRef(false);
+
+  useEffect(() => {
+    if (frozen) return;
+    const id = setInterval(() => {
+      setSecsLeft(s => {
+        if (s <= 1) {
+          clearInterval(id);
+          if (!expiredFired.current) { expiredFired.current = true; onExpire(); }
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [frozen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ratio   = secsLeft / totalSeconds;
+  const mins    = Math.floor(secsLeft / 60);
+  const secs    = secsLeft % 60;
+  const display = `${mins}:${String(secs).padStart(2, "0")}`;
+  const color   = secsLeft <= 15 ? t.red : secsLeft <= 40 ? t.gold : t.sage;
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 2 }}>
+      {/* Bar */}
+      <div style={{ flex: 1, height: 7, borderRadius: 4, background: t.line, overflow: "hidden" }}>
+        <div style={{
+          width: `${ratio * 100}%`, height: "100%",
+          background: color, borderRadius: 4,
+          transition: "width 0.95s linear, background 0.4s",
+        }}/>
+      </div>
+      {/* Time label */}
+      <div style={{
+        fontSize: 13, fontWeight: 800, fontFamily: FONT_SERIF,
+        color, minWidth: 36, textAlign: "right",
+        animation: secsLeft <= 10 ? "pulse 0.6s ease-in-out infinite" : "none",
+      }}>
+        {display}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Word Hunt: find hidden words in a letter grid.
- * Touch/mouse: press on start letter, drag through cells, release to check.
+ * Timer: 2 minutes. Score is proportional to words found.
  */
 export default function WordHuntGame({ q, onAnswer }) {
   const { theme: t } = useTheme();
@@ -12,23 +63,40 @@ export default function WordHuntGame({ q, onAnswer }) {
   const ROWS = grid.length;
   const COLS = grid[0].length;
 
-  const [foundWords, setFoundWords]       = useState([]);
-  const [foundCells, setFoundCells]       = useState([]); // [{r,c,color}]
-  const [selecting,  setSelecting]        = useState(false);
-  const [selection,  setSelection]        = useState([]); // [{r,c}]
-  const [wrongFlash, setWrongFlash]       = useState(false);
-  const gridRef = useRef(null);
+  const [foundWords, setFoundWords] = useState([]);
+  const [foundCells, setFoundCells] = useState([]);
+  const [selecting,  setSelecting]  = useState(false);
+  const [selection,  setSelection]  = useState([]);
+  const [wrongFlash, setWrongFlash] = useState(false);
+  const [expired,    setExpired]    = useState(false);
+  const [done,       setDone]       = useState(false); // all found before timer
+  const gridRef    = useRef(null);
+  const answeredRef = useRef(false);
 
   const COLORS = [t.primary, t.gold, t.pink, t.sage, t.lavender, t.sky];
 
-  /* ── Pointer helpers ───────────────────────────────────────────── */
+  /* ── Fire onAnswer exactly once ─────────────────────────────────── */
+  const finish = (foundCount) => {
+    if (answeredRef.current) return;
+    answeredRef.current = true;
+    const partial = foundCount / targetWords.length;
+    setTimeout(() => onAnswer(partial > 0, { partial }), 600);
+  };
+
+  /* ── Timer expiry ────────────────────────────────────────────────── */
+  const handleExpire = () => {
+    setExpired(true);
+    finish(foundWords.length);
+  };
+
+  /* ── Pointer helpers ─────────────────────────────────────────────── */
   const cellFromPoint = (clientX, clientY) => {
     if (!gridRef.current) return null;
-    const rect = gridRef.current.getBoundingClientRect();
+    const rect  = gridRef.current.getBoundingClientRect();
     const cellW = rect.width  / COLS;
     const cellH = rect.height / ROWS;
-    const c = Math.floor((clientX - rect.left)  / cellW);
-    const r = Math.floor((clientY - rect.top)   / cellH);
+    const c = Math.floor((clientX - rect.left) / cellW);
+    const r = Math.floor((clientY - rect.top)  / cellH);
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
     return { r, c };
   };
@@ -39,38 +107,36 @@ export default function WordHuntGame({ q, onAnswer }) {
     const first = selection[0];
     const dr = Math.sign(cell.r - first.r);
     const dc = Math.sign(cell.c - first.c);
-    // Only allow horizontal, vertical, diagonal (strict line from first cell)
     const dRow = cell.r - first.r;
     const dCol = cell.c - first.c;
-    const isHoriz  = dRow === 0;
-    const isVert   = dCol === 0;
-    const isDiag   = Math.abs(dRow) === Math.abs(dCol);
+    const isHoriz = dRow === 0;
+    const isVert  = dCol === 0;
+    const isDiag  = Math.abs(dRow) === Math.abs(dCol);
     if (!isHoriz && !isVert && !isDiag) return;
-    // Build path from first to current
     const steps = Math.max(Math.abs(dRow), Math.abs(dCol));
-    const path = [];
-    for (let i = 0; i <= steps; i++) {
+    const path  = [];
+    for (let i = 0; i <= steps; i++)
       path.push({ r: first.r + dr * i, c: first.c + dc * i });
-    }
     setSelection(path);
   };
 
   const finalizeSelection = () => {
     setSelecting(false);
     if (selection.length < 2) { setSelection([]); return; }
-    const word = selection.map(({ r, c }) => grid[r][c]).join("");
+    const word    = selection.map(({ r, c }) => grid[r][c]).join("");
     const wordRev = word.split("").reverse().join("");
-    const found = targetWords.find(
+    const found   = targetWords.find(
       w => !foundWords.includes(w) && (w.toUpperCase() === word || w.toUpperCase() === wordRev)
     );
     if (found) {
-      const color = COLORS[foundWords.length % COLORS.length];
+      const color    = COLORS[foundWords.length % COLORS.length];
       const nextFound = [...foundWords, found];
       setFoundWords(nextFound);
       setFoundCells(prev => [...prev, ...selection.map(cell => ({ ...cell, color }))]);
       setSelection([]);
       if (nextFound.length === targetWords.length) {
-        setTimeout(() => onAnswer(true), 500);
+        setDone(true);
+        finish(nextFound.length);
       }
     } else {
       setWrongFlash(true);
@@ -78,20 +144,18 @@ export default function WordHuntGame({ q, onAnswer }) {
     }
   };
 
-  /* ── Pointer event handlers (touch + mouse unified) ──────────────── */
+  const frozen = expired || done;
+
   const onPointerDown = (e) => {
+    if (frozen) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const cell = cellFromPoint(e.clientX, e.clientY);
     setSelecting(true);
     setSelection(cell ? [cell] : []);
   };
-  const onPointerMove = (e) => {
-    if (!selecting) return;
-    extendSelection(cellFromPoint(e.clientX, e.clientY));
-  };
-  const onPointerUp = () => finalizeSelection();
+  const onPointerMove = (e) => { if (!selecting || frozen) return; extendSelection(cellFromPoint(e.clientX, e.clientY)); };
+  const onPointerUp   = () => { if (!frozen) finalizeSelection(); };
 
-  /* ── Cell state ──────────────────────────────────────────────────── */
   const cellColor = (r, c) => {
     const f = foundCells.find(fc => fc.r === r && fc.c === c);
     if (f) return f.color;
@@ -100,14 +164,40 @@ export default function WordHuntGame({ q, onAnswer }) {
     return null;
   };
 
-  const inSelection = (r, c) =>
-    selecting && selection.some(s => s.r === r && s.c === c);
+  const inSelection = (r, c) => selecting && selection.some(s => s.r === r && s.c === c);
 
   return (
-    <div style={{ padding: "8px 20px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "2px", color: t.inkSoft }}>
-        FIND THE HIDDEN WORDS — DRAG TO SELECT
+    <div style={{ padding: "8px 16px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
+
+      {/* Header + timer */}
+      <div>
+        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "2px", color: t.inkSoft, marginBottom: 8 }}>
+          FIND THE HIDDEN WORDS — DRAG TO SELECT
+        </div>
+        <CountdownTimer totalSeconds={TOTAL_SECONDS} onExpire={handleExpire} frozen={frozen}/>
       </div>
+
+      {/* Time-up banner */}
+      {expired && (
+        <div style={{
+          padding: "10px 16px", borderRadius: 12, textAlign: "center",
+          background: t.redSoft, border: `1.5px solid ${t.red}`,
+          fontSize: 14, fontWeight: 800, color: t.red, fontFamily: FONT_SERIF,
+        }}>
+          ⏰ Time's up! — {foundWords.length}/{targetWords.length} words found
+        </div>
+      )}
+
+      {/* All-found banner */}
+      {done && !expired && (
+        <div style={{
+          padding: "10px 16px", borderRadius: 12, textAlign: "center",
+          background: t.sageSoft, border: `1.5px solid ${t.sage}`,
+          fontSize: 14, fontWeight: 800, color: t.sageDeep, fontFamily: FONT_SERIF,
+        }}>
+          🎉 All {targetWords.length} words found!
+        </div>
+      )}
 
       {/* Grid */}
       <div
@@ -126,6 +216,8 @@ export default function WordHuntGame({ q, onAnswer }) {
           border: `1.5px solid ${t.line}`,
           background: t.card,
           padding: 4,
+          opacity: frozen ? 0.7 : 1,
+          transition: "opacity 0.3s",
         }}
       >
         {grid.map((row, r) =>
@@ -154,7 +246,7 @@ export default function WordHuntGame({ q, onAnswer }) {
 
       {/* Word list */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {targetWords.map((word, i) => {
+        {targetWords.map((word) => {
           const found = foundWords.includes(word);
           const color = found ? COLORS[foundWords.indexOf(word) % COLORS.length] : t.inkSoft;
           return (
