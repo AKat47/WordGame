@@ -5,7 +5,7 @@ import { shuffle } from "../utils/shuffle";
 
 const TOTAL_SECONDS = 60; // 1 minute
 
-/* ── Countdown timer bar ─────────────────────────────────────────── */
+/* ── Stopwatch timer ─────────────────────────────────────────────── */
 function CountdownTimer({ totalSeconds, onExpire, frozen }) {
   const { theme: t } = useTheme();
   const [secsLeft, setSecsLeft] = useState(totalSeconds);
@@ -26,25 +26,42 @@ function CountdownTimer({ totalSeconds, onExpire, frozen }) {
     return () => clearInterval(id);
   }, [frozen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ratio   = secsLeft / totalSeconds;
-  const display = `0:${String(secsLeft).padStart(2, "0")}`;
-  const color   = secsLeft <= 10 ? t.red : secsLeft <= 20 ? t.gold : t.sage;
+  const ratio    = secsLeft / totalSeconds;
+  const mins     = Math.floor(secsLeft / 60);
+  const secs     = secsLeft % 60;
+  const display  = `${mins}:${String(secs).padStart(2, "0")}`;
+  const urgent   = secsLeft <= 10;
+  const warning  = secsLeft <= 20;
+  const barColor = urgent ? t.red : warning ? t.gold : t.sage;
+  const bgColor  = urgent ? t.redSoft : warning ? t.goldSoft : t.sageSoft;
+  const txtColor = urgent ? t.red : warning ? t.goldDeep : t.sageDeep;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-      <div style={{ flex: 1, height: 7, borderRadius: 4, background: t.line, overflow: "hidden" }}>
-        <div style={{
-          width: `${ratio * 100}%`, height: "100%",
-          background: color, borderRadius: 4,
-          transition: "width 0.95s linear, background 0.4s",
-        }}/>
-      </div>
-      <div style={{
-        fontSize: 13, fontWeight: 800, fontFamily: FONT_SERIF,
-        color, minWidth: 36, textAlign: "right",
-        animation: secsLeft <= 10 ? "pulse 0.6s ease-in-out infinite" : "none",
+    <div style={{
+      display: "flex", alignItems: "center", gap: 10,
+      background: bgColor,
+      border: `2px solid ${barColor}`,
+      borderRadius: 14, padding: "8px 14px",
+      marginBottom: 8,
+      transition: "background 0.4s, border-color 0.4s",
+      animation: urgent ? "pulse 0.6s ease-in-out infinite" : "none",
+    }}>
+      {/* Stopwatch icon */}
+      <span style={{ fontSize: 22 }}>⏱</span>
+      {/* Big time display */}
+      <span style={{
+        fontSize: 22, fontWeight: 900, fontFamily: FONT_SERIF,
+        color: txtColor, letterSpacing: 1, flex: 1,
       }}>
         {display}
+      </span>
+      {/* Progress bar */}
+      <div style={{ width: 80, height: 8, borderRadius: 4, background: `${barColor}33`, overflow: "hidden" }}>
+        <div style={{
+          width: `${ratio * 100}%`, height: "100%",
+          background: barColor, borderRadius: 4,
+          transition: "width 0.95s linear, background 0.4s",
+        }}/>
       </div>
     </div>
   );
