@@ -7,7 +7,7 @@ import StatsScreen   from "./screens/StatsScreen";
 import { loadProgress } from "./utils/progress";
 import { loadUserWords, saveUserWords, syncWordsFromServer } from "./utils/userWords";
 import { VOCAB_BOOKS } from "./data/vocab";
-import { requestNotificationPermission, scheduleDailyReminder } from "./utils/notifications";
+import { requestAndSubscribe } from "./utils/notifications";
 
 /* ── Flatten all built-in vocab into one list (deduped) ─────────── */
 function getVocabSeed() {
@@ -97,6 +97,8 @@ function LoadingScreen({ fading }) {
         alignItems: "center", justifyContent: "center",
         gap: 0,
         animation: "fadeIn 300ms ease",
+        // Stop blocking taps the moment the fade-out begins
+        pointerEvents: fading ? "none" : "auto",
       }}
     >
       {/* Animated title letters */}
@@ -190,11 +192,11 @@ function AppInner() {
     }).catch(() => done());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── Request notification permission + schedule daily reminder ─── */
+  /* ── Request push notification permission on first open ─────────── */
   useEffect(() => {
-    requestNotificationPermission().then(granted => {
-      if (granted) scheduleDailyReminder(progress.lastPlayedDate);
-    });
+    // Small delay so the permission prompt appears after the splash is gone
+    const t = setTimeout(() => requestAndSubscribe().catch(() => {}), 2500);
+    return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
