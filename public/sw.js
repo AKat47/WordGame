@@ -1,4 +1,4 @@
-const CACHE = "word-garden-v2";
+const CACHE = "word-garden-v1";
 const PRECACHE = ["/", "/index.html", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -16,6 +16,7 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
+  // Network-first for API calls, cache-first for assets
   const url = new URL(e.request.url);
   if (url.pathname.startsWith("/api/")) {
     e.respondWith(fetch(e.request).catch(() => new Response("offline", { status: 503 })));
@@ -31,36 +32,6 @@ self.addEventListener("fetch", e => {
         return res;
       });
       return cached || network;
-    })
-  );
-});
-
-/* ── Push notifications ──────────────────────────────────────────── */
-self.addEventListener("push", e => {
-  let data = { title: "🌱 Word Garden", body: "Time to practise your words!" };
-  try { data = e.data.json(); } catch {}
-
-  e.waitUntil(
-    self.registration.showNotification(data.title, {
-      body:    data.body,
-      icon:    "/icon-192.png",
-      badge:   "/icon-192.png",
-      tag:     "wordgarden-daily",
-      renotify: true,
-      data:    { url: self.location.origin },
-    })
-  );
-});
-
-/* ── Tap on notification → open / focus the app ─────────────────── */
-self.addEventListener("notificationclick", e => {
-  e.notification.close();
-  const target = e.notification.data?.url || self.location.origin;
-  e.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-      const existing = list.find(c => c.url.startsWith(target));
-      if (existing) return existing.focus();
-      return clients.openWindow(target);
     })
   );
 });
