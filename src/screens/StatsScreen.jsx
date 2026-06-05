@@ -14,7 +14,6 @@ const GAME_LABELS = {
   spell:         { label: "Spell It Out",   emoji: "✏️" },
   fill:          { label: "Fill the Blank", emoji: "✨" },
   hangman:       { label: "Hangman",        emoji: "🪢" },
-  unscramble:    { label: "Unscramble",     emoji: "🔀" },
   flashcard:     { label: "Flashcard",      emoji: "🃏" },
   wordchallenge: { label: "Word Challenge", emoji: "⚡" },
   wordmaster:    { label: "Word Master",    emoji: "👑" },

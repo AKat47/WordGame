@@ -18,7 +18,6 @@ const ALL_GAMES = [
   { type: "listen",      emoji: "🔊", label: "Listen & Tap",  desc: "Hear the word, choose the spelling" },
   { type: "spell",       emoji: "✏️", label: "Spell It Out",  desc: "Build the word from the letter bank" },
   { type: "hangman",     emoji: "🪢", label: "Hangman",       desc: "Guess the word one letter at a time" },
-  { type: "unscramble",  emoji: "🔀", label: "Unscramble",    desc: "Rearrange the scrambled letters" },
   { type: "quickmatch",  emoji: "💡", label: "Quick Match",   desc: "Connect words with their meanings" },
   { type: "memorymatch", emoji: "🧠", label: "Memory Match",  desc: "Flip cards to match pairs" },
   { type: "wordhunt",    emoji: "🎯", label: "Word Hunt",     desc: "Find hidden words in the letter grid" },
