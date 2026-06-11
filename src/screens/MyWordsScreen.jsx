@@ -3,11 +3,13 @@ import { useTheme } from "../context/ThemeContext";
 import { FONT_SERIF, FONT_SANS } from "../data/themes";
 import Icon from "../components/Icon";
 import BigButton from "../components/BigButton";
-import { fetchAllDefinitions } from "../utils/ai";
+import { fetchAllDefinitions, fetchDefinition } from "../utils/ai";
 import {
   loadUserWords,
   saveUserWords,
   syncWordsFromServer,
+  createShareCode,
+  fetchSharedWords,
 } from "../utils/userWords";
 
 /* ─── Only show user-added words here ───────────────────────────── */
@@ -304,18 +306,224 @@ function WordCard({ w, onRemove }) {
   );
 }
 
+/* ─── Share sheet ────────────────────────────────────────────────── */
+function ShareSheet({ words, onClose }) {
+  const { theme: t } = useTheme();
+  const [code,    setCode]    = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [err,     setErr]     = useState("");
+  const [copied,  setCopied]  = useState(false);
+
+  const generate = async () => {
+    setLoading(true); setErr("");
+    try {
+      const res = await createShareCode(words);
+      setCode(res.code);
+    } catch (e) { setErr(e.message); }
+    finally { setLoading(false); }
+  };
+
+  const copy = () => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const nativeShare = () => {
+    if (navigator.share) {
+      navigator.share({
+        title: "Word Garden Dictionary",
+        text: `Join me on Word Garden! Use my dictionary code: ${code}`,
+      }).catch(() => {});
+    }
+  };
+
+  return (
+    <>
+      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.35)", zIndex: 10 }}/>
+      <div style={{
+        position: "absolute", bottom: 0, left: 0, right: 0,
+        background: t.card, borderRadius: "20px 20px 0 0",
+        padding: "0 20px 36px", zIndex: 11,
+        boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+        animation: "slideUp 280ms cubic-bezier(.2,1,.3,1)",
+      }}>
+        <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 4px" }}>
+          <div style={{ width: 36, height: 4, borderRadius: 2, background: t.line }}/>
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: t.ink, fontFamily: FONT_SERIF, marginBottom: 6, marginTop: 8 }}>
+          Share Dictionary 📤
+        </div>
+        <div style={{ fontSize: 13, color: t.inkSoft, marginBottom: 20 }}>
+          Generate a 6-letter code. Anyone who enters it gets a copy of your {words.length} words.
+          Code expires in 7 days.
+        </div>
+
+        {!code ? (
+          <>
+            {err && <div style={{ fontSize: 13, color: t.red, marginBottom: 12 }}>{err}</div>}
+            <BigButton onClick={generate} disabled={loading} style={{ width: "100%" }}>
+              {loading ? "Generating…" : "Generate Code"}
+            </BigButton>
+          </>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {/* Big code display */}
+            <div style={{
+              background: t.primarySoft, border: `2px solid ${t.primary}`,
+              borderRadius: 16, padding: "18px 0", textAlign: "center",
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: t.inkSoft, letterSpacing: "2px", marginBottom: 8 }}>
+                YOUR SHARE CODE
+              </div>
+              <div style={{
+                fontSize: 38, fontWeight: 900, fontFamily: FONT_SERIF,
+                color: t.primary, letterSpacing: 8,
+              }}>
+                {code}
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div style={{ display: "flex", gap: 10 }}>
+              <BigButton ghost onClick={copy} style={{ flex: 1 }}>
+                {copied ? "✓ Copied!" : "Copy Code"}
+              </BigButton>
+              {"share" in navigator && (
+                <BigButton onClick={nativeShare} style={{ flex: 1 }}>Share</BigButton>
+              )}
+            </div>
+            <BigButton ghost onClick={onClose} style={{ width: "100%" }}>Done</BigButton>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ─── Import sheet ───────────────────────────────────────────────── */
+function ImportSheet({ onImport, onClose }) {
+  const { theme: t } = useTheme();
+  const [code,     setCode]     = useState("");
+  const [preview,  setPreview]  = useState(null); // { words, ownerName, count }
+  const [loading,  setLoading]  = useState(false);
+  const [err,      setErr]      = useState("");
+
+  const lookup = async () => {
+    const trimmed = code.trim().toUpperCase();
+    if (trimmed.length < 4) { setErr("Enter the full code"); return; }
+    setLoading(true); setErr("");
+    try {
+      const data = await fetchSharedWords(trimmed);
+      setPreview(data);
+    } catch (e) { setErr(e.message); }
+    finally { setLoading(false); }
+  };
+
+  const confirmImport = () => {
+    onImport(preview.words);
+    onClose();
+  };
+
+  return (
+    <>
+      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.35)", zIndex: 10 }}/>
+      <div style={{
+        position: "absolute", bottom: 0, left: 0, right: 0,
+        background: t.card, borderRadius: "20px 20px 0 0",
+        padding: "0 20px 36px", zIndex: 11,
+        boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+        animation: "slideUp 280ms cubic-bezier(.2,1,.3,1)",
+        maxHeight: "85vh", overflowY: "auto",
+      }}>
+        <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 4px" }}>
+          <div style={{ width: 36, height: 4, borderRadius: 2, background: t.line }}/>
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: t.ink, fontFamily: FONT_SERIF, marginBottom: 6, marginTop: 8 }}>
+          Import Dictionary 📥
+        </div>
+        <div style={{ fontSize: 13, color: t.inkSoft, marginBottom: 20 }}>
+          Enter a 6-letter code shared by a friend to add their words to your bank.
+        </div>
+
+        {!preview ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <input
+              value={code}
+              onChange={e => { setCode(e.target.value.toUpperCase()); setErr(""); }}
+              placeholder="e.g. ROSE42"
+              maxLength={6}
+              style={{
+                width: "100%", padding: "16px", textAlign: "center",
+                fontSize: 28, fontWeight: 900, fontFamily: FONT_SERIF,
+                letterSpacing: 8, border: `2px solid ${t.primary}`,
+                borderRadius: 14, background: t.bg, color: t.ink,
+                outline: "none",
+              }}
+            />
+            {err && <div style={{ fontSize: 13, color: t.red }}>{err}</div>}
+            <div style={{ display: "flex", gap: 10 }}>
+              <BigButton ghost onClick={onClose} style={{ flex: 1 }}>Cancel</BigButton>
+              <BigButton onClick={lookup} disabled={loading || code.trim().length < 4} style={{ flex: 1 }}>
+                {loading ? "Looking up…" : "Find"}
+              </BigButton>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {/* Preview */}
+            <div style={{
+              background: t.sageSoft, border: `1.5px solid ${t.sage}`,
+              borderRadius: 14, padding: "14px 16px",
+            }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: t.sageDeep }}>
+                {preview.ownerName ? `${preview.ownerName}'s dictionary` : "Shared dictionary"} — {preview.count} words
+              </div>
+              <div style={{ fontSize: 12, color: t.inkSoft, marginTop: 4 }}>
+                New words will be added to your bank. Duplicates are skipped.
+              </div>
+            </div>
+
+            {/* Word preview list */}
+            <div style={{ maxHeight: 220, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
+              {preview.words.slice(0, 10).map((w, i) => (
+                <div key={i} style={{
+                  background: t.card, border: `1px solid ${t.line}`,
+                  borderRadius: 10, padding: "10px 14px",
+                }}>
+                  <span style={{ fontWeight: 800, color: t.ink, fontFamily: FONT_SERIF }}>{w.word}</span>
+                  <span style={{ color: t.inkSoft, fontSize: 12, marginLeft: 8 }}>{w.meaning}</span>
+                </div>
+              ))}
+              {preview.words.length > 10 && (
+                <div style={{ textAlign: "center", fontSize: 12, color: t.inkFaint }}>
+                  + {preview.words.length - 10} more words
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", gap: 10 }}>
+              <BigButton ghost onClick={() => setPreview(null)} style={{ flex: 1 }}>Back</BigButton>
+              <BigButton onClick={confirmImport} style={{ flex: 1 }}>Import All</BigButton>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 /* ─── Main screen ────────────────────────────────────────────────── */
 export default function MyWordsScreen({ onBack }) {
   const { theme: t } = useTheme();
-  const [words, setWords]       = useState(getAllWords);
-  const [search, setSearch]     = useState("");
-  const [showAdd, setShowAdd]   = useState(false);
+  const [words,      setWords]      = useState(getAllWords);
+  const [search,     setSearch]     = useState("");
+  const [showAdd,    setShowAdd]    = useState(false);
+  const [showShare,  setShowShare]  = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   // Refresh local state from localStorage when screen mounts
-  // (App.jsx handles the actual server sync on startup)
-  useEffect(() => {
-    setWords(loadUserWords());
-  }, []);
+  useEffect(() => { setWords(loadUserWords()); }, []);
 
   const filtered = words.filter(w =>
     w.word.toLowerCase().includes(search.toLowerCase()) ||
@@ -327,6 +535,15 @@ export default function MyWordsScreen({ onBack }) {
     saveUserWords(updated);
     setWords(ws => [newWord, ...ws]);
     setShowAdd(false);
+  };
+
+  const handleImport = (incoming) => {
+    const current   = loadUserWords();
+    const existingSet = new Set(current.map(w => w.word.toLowerCase()));
+    const fresh     = incoming.filter(w => !existingSet.has(w.word.toLowerCase()));
+    const updated   = [...fresh, ...current];
+    saveUserWords(updated);
+    setWords(updated);
   };
 
   const handleRemove = (wordStr) => {
@@ -352,17 +569,28 @@ export default function MyWordsScreen({ onBack }) {
         <div style={{ flex: 1, fontSize: 22, fontWeight: 800, color: t.ink, fontFamily: FONT_SERIF }}>
           My Words
         </div>
-        <div
-          onClick={() => setShowAdd(true)}
-          style={{
+        {/* Share / Import buttons */}
+        <div style={{ display: "flex", gap: 6 }}>
+          <div onClick={() => setShowImport(true)} style={{
+            background: t.card, color: t.ink,
+            padding: "8px 11px", borderRadius: 10,
+            fontWeight: 800, fontSize: 13,
+            cursor: "pointer", border: `1.5px solid ${t.line}`,
+            boxShadow: `0 2px 0 ${t.line}`,
+          }} title="Import dictionary">📥</div>
+          <div onClick={() => setShowShare(true)} style={{
+            background: t.card, color: t.ink,
+            padding: "8px 11px", borderRadius: 10,
+            fontWeight: 800, fontSize: 13,
+            cursor: "pointer", border: `1.5px solid ${t.line}`,
+            boxShadow: `0 2px 0 ${t.line}`,
+          }} title="Share dictionary">📤</div>
+          <div onClick={() => setShowAdd(true)} style={{
             background: t.primary, color: "#fff",
-            padding: "8px 16px", borderRadius: 10,
-            fontWeight: 800, fontSize: 13, letterSpacing: "1px",
+            padding: "8px 14px", borderRadius: 10,
+            fontWeight: 800, fontSize: 13,
             cursor: "pointer", boxShadow: `0 3px 0 ${t.primaryDeep}`,
-            display: "flex", alignItems: "center", gap: 6,
-          }}
-        >
-          + ADD
+          }}>+ ADD</div>
         </div>
       </div>
 
@@ -398,10 +626,10 @@ export default function MyWordsScreen({ onBack }) {
         ))}
       </div>
 
-      {/* Bottom sheet overlay */}
-      {showAdd && (
-        <AddWordSheet onAdd={handleAdd} onCancel={() => setShowAdd(false)}/>
-      )}
+      {/* Bottom sheet overlays */}
+      {showAdd    && <AddWordSheet  onAdd={handleAdd}       onCancel={() => setShowAdd(false)}/>}
+      {showShare  && <ShareSheet   words={words}            onClose={() => setShowShare(false)}/>}
+      {showImport && <ImportSheet  onImport={handleImport}  onClose={() => setShowImport(false)}/>}
     </div>
   );
 }

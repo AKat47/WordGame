@@ -1,16 +1,7 @@
 import { VOCAB_BOOKS } from "./vocab";
+import { shuffle }     from "../utils/shuffle";
 
 /* ─── Helpers ────────────────────────────────────────────────────── */
-
-/** Fisher-Yates shuffle — unbiased */
-function shuffle(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 /** Pick `n` random items from an array, excluding a specific value */
 function pickRandom(arr, n, exclude = null) {
@@ -310,7 +301,6 @@ function makeQuestion(type, wordObj, allWords) {
     case "spell":         return makeSpellQuestion(wordObj);
     case "fill":          return makeFillQuestion(wordObj, allWords);
     case "hangman":       return makeHangmanQuestion(wordObj);
-    case "unscramble":    return makeUnscrambleQuestion(wordObj);
     case "flashcard":     return makeFlashcardQuestion(wordObj);
     case "wordchallenge": return makeWordChallengeQuestion(wordObj, allWords);
     case "wordmaster":    return makeWordMasterQuestion(wordObj, allWords);
@@ -347,7 +337,7 @@ export function buildTypedQuestions(lesson = null, type = "mix", count = 5, rece
   const picked   = shuffle(mainPool).slice(0, count);
 
   if (type === "mix") {
-    const mixTypes = shuffle(["definition", "listen", "spell", "hangman", "unscramble", "flashcard"]);
+    const mixTypes = shuffle(["definition", "listen", "spell", "hangman", "flashcard", "wordmaster"]);
     return picked.map((wordObj, i) =>
       makeQuestion(mixTypes[i % mixTypes.length], wordObj, words)
     );
@@ -357,7 +347,6 @@ export function buildTypedQuestions(lesson = null, type = "mix", count = 5, rece
     return picked.map(wordObj => makeHangmanQuestion(wordObj));
   }
 
-  if (type === "unscramble")    return picked.map(w => makeUnscrambleQuestion(w));
   if (type === "flashcard")     return picked.map(w => makeFlashcardQuestion(w));
   if (type === "wordchallenge") return picked.map(w => makeWordChallengeQuestion(w, words));
   if (type === "wordmaster")    return picked.map(w => makeWordMasterQuestion(w, words));

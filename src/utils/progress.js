@@ -100,22 +100,25 @@ export async function pushToServer(progress) {
  * Does NOT call saveProgress — caller must do that.
  */
 export function recordGameResult(progress, type, stats) {
-  const today = new Date().toDateString();
+  // Use ISO "YYYY-MM-DD" throughout — matches notify.js and history entries.
+  // Slicing at 10 chars gives the date portion in local-time-equivalent UTC,
+  // which is consistent device-to-device as long as we always use this helper.
+  const today = new Date().toISOString().slice(0, 10);
 
   // Streak
   let { streak } = progress;
   if (progress.lastPlayedDate !== today) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    streak = progress.lastPlayedDate === yesterday.toDateString() ? streak + 1 : 1;
+    const yStr = yesterday.toISOString().slice(0, 10);
+    streak = progress.lastPlayedDate === yStr ? streak + 1 : 1;
   }
 
   // Per-game stats
   const prev    = progress.gameStats?.[type] ?? { ...DEFAULT_GAME_STAT };
   const correct = Math.round((stats.accuracy / 100) * stats.words);
 
-  const isoDate = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
-  const entry   = { date: isoDate, type, xp: stats.xp, accuracy: stats.accuracy, correct, total: stats.words };
+  const entry   = { date: today, type, xp: stats.xp, accuracy: stats.accuracy, correct, total: stats.words };
   const history = [...(progress.history || []), entry].slice(-365); // keep 1 year
 
   return {

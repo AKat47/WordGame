@@ -7,7 +7,7 @@ import StatsScreen   from "./screens/StatsScreen";
 import { loadProgress } from "./utils/progress";
 import { loadUserWords, saveUserWords, syncWordsFromServer } from "./utils/userWords";
 import { VOCAB_BOOKS } from "./data/vocab";
-import { requestNotificationPermission, scheduleDailyReminder } from "./utils/notifications";
+import { requestAndSubscribe } from "./utils/notifications";
 
 /* ── Flatten all built-in vocab into one list (deduped) ─────────── */
 function getVocabSeed() {
@@ -69,23 +69,24 @@ const GLOBAL_CSS = `
 /* ── Loading screen ──────────────────────────────────────────────── */
 const SPLASH_LETTERS = "WORD GARDEN".split("");
 
+// Module-level constants — not recreated on every render
+const SPLASH_MESSAGES = [
+  "Loading words into dictionary",
+  "Planting vocabulary seeds",
+  "Growing your word garden",
+  "Almost ready",
+];
+
 function LoadingScreen({ fading }) {
   const { theme: t } = useTheme();
   const [dotCount, setDotCount] = useState(1);
   const [msgIdx,   setMsgIdx]   = useState(0);
 
-  const MESSAGES = [
-    "Loading words into dictionary",
-    "Planting vocabulary seeds",
-    "Growing your word garden",
-    "Almost ready",
-  ];
-
   useEffect(() => {
     const dot = setInterval(() => setDotCount(d => (d % 3) + 1), 500);
-    const msg = setInterval(() => setMsgIdx(i => (i + 1) % MESSAGES.length), 1800);
+    const msg = setInterval(() => setMsgIdx(i => (i + 1) % SPLASH_MESSAGES.length), 1800);
     return () => { clearInterval(dot); clearInterval(msg); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -97,6 +98,8 @@ function LoadingScreen({ fading }) {
         alignItems: "center", justifyContent: "center",
         gap: 0,
         animation: "fadeIn 300ms ease",
+        // Stop blocking taps the moment the fade-out begins
+        pointerEvents: fading ? "none" : "auto",
       }}
     >
       {/* Animated title letters */}
@@ -138,17 +141,19 @@ function LoadingScreen({ fading }) {
         animation: "spin 0.9s linear infinite",
       }}/>
 
-      {/* Status message */}
-      <div style={{
-        fontSize: 14, fontWeight: 700,
-        color: t.inkSoft,
-        fontFamily: FONT_SANS,
-        animation: "floatUp 400ms ease",
-        key: msgIdx,           // won't work as a style prop but harmless
-        minWidth: 240,
-        textAlign: "center",
-      }}>
-        {MESSAGES[msgIdx]}{".".repeat(dotCount)}
+      {/* Status message — key forces remount so floatUp animation replays on each change */}
+      <div
+        key={msgIdx}
+        style={{
+          fontSize: 14, fontWeight: 700,
+          color: t.inkSoft,
+          fontFamily: FONT_SANS,
+          animation: "floatUp 400ms ease",
+          minWidth: 240,
+          textAlign: "center",
+        }}
+      >
+        {SPLASH_MESSAGES[msgIdx]}{".".repeat(dotCount)}
       </div>
     </div>
   );
@@ -190,11 +195,11 @@ function AppInner() {
     }).catch(() => done());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── Request notification permission + schedule daily reminder ─── */
+  /* ── Request push notification permission on first open ─────────── */
   useEffect(() => {
-    requestNotificationPermission().then(granted => {
-      if (granted) scheduleDailyReminder(progress.lastPlayedDate);
-    });
+    // Small delay so the permission prompt appears after the splash is gone
+    const t = setTimeout(() => requestAndSubscribe().catch(() => {}), 2500);
+    return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
