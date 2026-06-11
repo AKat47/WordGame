@@ -1,79 +1,94 @@
-/* ── Notification scheduler ──────────────────────────────────────── *
- * Requests browser notification permission, then fires a daily       *
- * reminder at the stored hour (default 8 AM).                        *
- * Works whenever the browser tab is open.                            *
- * ------------------------------------------------------------------ */
+/* ── Push notification manager ───────────────────────────────────── *
+ * Uses the Web Push API (service worker + VAPID) so notifications    *
+ * arrive even when the browser/app is closed.                        *
+ *                                                                     *
+ * Flow:                                                               *
+ *  1. requestAndSubscribe()  — ask permission, subscribe SW, POST to  *
+ *                               /api/subscribe/:userId                *
+ *  2. Vercel cron at 08:00   — calls /api/notify → sends push to      *
+ *                               every subscriber who hasn't played     *
+ *  3. SW push handler        — shows the notification                  *
+ * ------------------------------------------------------------------- */
 
-const REMINDER_HOUR_KEY = "wordgarden_reminder_hour";
-const DEFAULT_HOUR      = 8; // 8:00 AM
+import { getUserId } from "./progress.js";
 
-export function getReminderHour() {
-  const stored = localStorage.getItem(REMINDER_HOUR_KEY);
-  return stored !== null ? Number(stored) : DEFAULT_HOUR;
+const API_BASE     = import.meta.env.VITE_API_URL || "/api";
+const VAPID_PUBLIC = import.meta.env.VITE_VAPID_PUBLIC_KEY || "";
+
+/* ── Helpers ─────────────────────────────────────────────────────── */
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64  = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw     = atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
 }
 
-export function setReminderHour(hour) {
-  localStorage.setItem(REMINDER_HOUR_KEY, String(hour));
+async function getSwReg() {
+  if (!("serviceWorker" in navigator)) return null;
+  try { return await navigator.serviceWorker.ready; } catch { return null; }
 }
 
-/** Ask for permission. Returns true if granted. */
-export async function requestNotificationPermission() {
-  if (!("Notification" in window)) return false;
-  if (Notification.permission === "granted") return true;
-  if (Notification.permission === "denied")  return false;
-  const result = await Notification.requestPermission();
-  return result === "granted";
+async function saveSubscription(sub) {
+  const userId = getUserId();
+  await fetch(`${API_BASE}/subscribe/${userId}`, {
+    method:  "POST",
+    headers: { "Content-Type": "application/json" },
+    body:    JSON.stringify(sub.toJSON()),
+  });
 }
 
-/** Show a browser notification immediately. */
-function showNotification(title, body) {
-  if (Notification.permission !== "granted") return;
-  try {
-    new Notification(title, {
-      body,
-      icon: "/favicon.ico",
-      tag:  "wordgarden-daily",   // replaces previous if still showing
-    });
-  } catch {}
-}
+/* ── Public API ──────────────────────────────────────────────────── */
 
 /**
- * Schedules a daily notification at the configured hour.
- * - If opened after the reminder hour and the user hasn't played today → fires immediately.
- * - Always schedules the NEXT occurrence too.
- * Call once on app mount.
+ * Request permission + subscribe to Web Push.
+ * Safe to call multiple times — re-uses existing subscription if present.
+ * Returns "granted" | "denied" | "unsupported"
  */
-export function scheduleDailyReminder(lastPlayedDate) {
-  if (Notification.permission !== "granted") return;
+export async function requestAndSubscribe() {
+  if (!("Notification" in window) || !("PushManager" in window) || !VAPID_PUBLIC)
+    return "unsupported";
 
-  const hour    = getReminderHour();
-  const now     = new Date();
-  const today   = now.toDateString();
-  const hasPlayed = lastPlayedDate === today;
+  let permission = Notification.permission;
+  if (permission === "default")
+    permission = await Notification.requestPermission();
+  if (permission !== "granted") return "denied";
 
-  // Fire immediately if past reminder time and not yet played today
-  if (now.getHours() >= hour && !hasPlayed) {
-    showNotification(
-      "🌱 Word Garden is waiting!",
-      "You haven't practised today. Just 5 minutes keeps your streak alive!"
-    );
+  const reg = await getSwReg();
+  if (!reg) return "unsupported";
+
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly:      true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC),
+    });
   }
-
-  // Schedule next trigger at the reminder hour
-  const next = new Date();
-  next.setHours(hour, 0, 0, 0);
-  if (next <= now) next.setDate(next.getDate() + 1); // push to tomorrow if already passed
-
-  const msUntilNext = next - now;
-  const timerId = setTimeout(() => {
-    showNotification(
-      "🌱 Time to practise!",
-      "Open Word Garden and keep your streak going. It only takes 5 minutes!"
-    );
-    // Re-schedule for the next day
-    scheduleDailyReminder(null);
-  }, msUntilNext);
-
-  // Return cleanup so callers can cancel if needed
-  return () => clearTimeout(timerId);
+  await saveSubscription(sub);
+  return "granted";
 }
+
+/** Unsubscribe and remove from server. */
+export async function unsubscribeFromPush() {
+  const reg = await getSwReg();
+  if (!reg) return;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub) return;
+  const userId = getUserId();
+  await fetch(`${API_BASE}/subscribe/${userId}`, {
+    method:  "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body:    JSON.stringify({ endpoint: sub.endpoint }),
+  }).catch(() => {});
+  await sub.unsubscribe();
+}
+
+/** True if there is a currently active push subscription. */
+export async function isPushSubscribed() {
+  const reg = await getSwReg();
+  if (!reg) return false;
+  return !!(await reg.pushManager.getSubscription());
+}
+
+// Kept for backward-compat with existing App.jsx import
+export const requestNotificationPermission = () => Promise.resolve(false);
+export const scheduleDailyReminder         = () => {};

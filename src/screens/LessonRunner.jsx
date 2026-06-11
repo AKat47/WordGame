@@ -9,7 +9,6 @@ import MatchDefinitionGame from "../games/MatchDefinitionGame";
 import ListenTapGame       from "../games/ListenTapGame";
 import SpellGame           from "../games/SpellGame";
 import HangmanGame         from "../games/HangmanGame";
-import UnscrambleGame      from "../games/UnscrambleGame";
 import FlashCardGame       from "../games/FlashCardGame";
 import WordChallengeGame   from "../games/WordChallengeGame";
 import WordMasterGame      from "../games/WordMasterGame";
@@ -25,7 +24,6 @@ const GAME_MAP = {
   listen:        ListenTapGame,
   spell:         SpellGame,
   hangman:       HangmanGame,
-  unscramble:    UnscrambleGame,
   flashcard:     FlashCardGame,
   wordchallenge: WordChallengeGame,
   wordmaster:    WordMasterGame,
@@ -105,7 +103,7 @@ export default function LessonRunner({ questions: propQuestions, onExit, onCompl
   useEffect(() => {
     if (done) {
       onComplete({
-        xp:       20 + correctCount * 6,
+        xp:       Math.round(20 + correctCount * 6),
         accuracy: Math.round((correctCount / questions.length) * 100),
         words:    questions.length,
       });
@@ -119,11 +117,18 @@ export default function LessonRunner({ questions: propQuestions, onExit, onCompl
 
   const next = () => { setAnswered(false); setFeedback(null); setIdx(i => i + 1); };
 
-  const handleAnswer = (correct) => {
+  // meta.partial (0-1) = fractional credit for timed games that expire mid-way
+  const handleAnswer = (correct, meta) => {
     playSound(correct);
     setAnswered(true);
-    if (correct) setCorrect(c => c + 1);
-    else         setHearts(h => Math.max(0, h - 1));
+
+    if (correct) {
+      // partial=undefined → full credit (1); partial=0.6 → 60% credit
+      const credit = meta?.partial ?? 1;
+      setCorrect(c => c + credit);
+    } else {
+      setHearts(h => Math.max(0, h - 1));
+    }
 
     // Multi-word games complete themselves — skip feedback drawer, auto-advance
     if (q.autoAdvance) {
