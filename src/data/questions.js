@@ -139,7 +139,7 @@ export function buildQuestions(lesson = null) {
   return picked.map((wordObj, i) => {
     const type = types[i % types.length];
     switch (type) {
-      case "picture":    return makePictureQuestion(wordObj, words);
+      case "hangman":    return makeHangmanQuestion(wordObj);
       case "definition": return makeDefinitionQuestion(wordObj, words);
       case "listen":     return makeListenQuestion(wordObj, words);
       case "spell":      return makeSpellQuestion(wordObj);
@@ -243,14 +243,17 @@ function makeMultiPairQuestion(type, wordObjs) {
 }
 
 /* ─── Word Hunt grid generator ──────────────────────────────────── */
-function generateHuntGrid(targetWords, rows = 8, cols = 8) {
+// Try to place every word; returns the grid and the words that fit.
+function placeHuntWords(targetWords, rows, cols) {
   const grid = Array.from({ length: rows }, () => Array(cols).fill(""));
-  const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const placed = [];
+  // Longest words first: they have the fewest positions that fit.
+  const order = [...targetWords].sort((a, b) => b.length - a.length);
 
-  for (const word of targetWords) {
+  for (const word of order) {
     const w = word.toUpperCase();
-    let placed = false;
-    for (let attempt = 0; attempt < 120 && !placed; attempt++) {
+    let done = false;
+    for (let attempt = 0; attempt < 120 && !done; attempt++) {
       const horiz = Math.random() > 0.5;
       const r = Math.floor(Math.random() * (horiz ? rows : Math.max(1, rows - w.length + 1)));
       const c = Math.floor(Math.random() * (horiz ? Math.max(1, cols - w.length + 1) : cols));
@@ -265,22 +268,37 @@ function generateHuntGrid(targetWords, rows = 8, cols = 8) {
         for (let i = 0; i < w.length; i++) {
           grid[horiz ? r : r + i][horiz ? c + i : c] = w[i];
         }
-        placed = true;
+        done = true;
       }
     }
+    if (done) placed.push(word);
   }
+  return { grid, placed };
+}
 
+// Build a hunt grid. If a word can't be fitted, start over with a fresh grid
+// (up to 50 times); words that still don't fit are left out of `placed`, so
+// the caller never asks the player to find a word that isn't there.
+function buildHuntGrid(targetWords, rows = 8, cols = 8) {
+  const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let best = null;
+  for (let tries = 0; tries < 50; tries++) {
+    const result = placeHuntWords(targetWords, rows, cols);
+    if (!best || result.placed.length > best.placed.length) best = result;
+    if (result.placed.length === targetWords.length) break;
+  }
+  const { grid } = best;
   // Fill empty cells with random letters
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
       if (!grid[r][c]) grid[r][c] = ALPHA[Math.floor(Math.random() * 26)];
-
-  return grid;
+  // Keep the caller's word order.
+  const placedSet = new Set(best.placed);
+  return { grid, placed: targetWords.filter(w => placedSet.has(w)) };
 }
 
 function makeWordHuntQuestion(wordObjs) {
-  const targetWords = wordObjs.map(w => w.word.toUpperCase());
-  const grid = generateHuntGrid(targetWords);
+  const { grid, placed: targetWords } = buildHuntGrid(wordObjs.map(w => w.word.toUpperCase()));
   return {
     type:         "wordhunt",
     grid,
