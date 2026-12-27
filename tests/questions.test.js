@@ -133,11 +133,7 @@ describe("buildTypedQuestions", () => {
     }
   });
 
-  // BUG: generateHuntGrid gives up after 120 random placement attempts per word and silently
-  // leaves the word out of the grid, but it is still listed in targetWords. The round can then
-  // never be completed ("All words found" is unreachable). Measured locally: ~0.3%-8% of
-  // rounds depending on lesson (rusty/l1 ~7.7%).
-  it.skip("wordhunt: every target word is actually placed in the grid", () => {
+  it("wordhunt: every target word is actually placed in the grid", () => {
     for (let i = 0; i < 500; i++) {
       const [q] = buildTypedQuestions(VOCAB_BOOKS[1].lessons[0], "wordhunt");
       const rows = q.grid.map(r => r.join(""));
@@ -161,11 +157,7 @@ describe("single-question builders", () => {
     expect(qs.map(q => q.word).sort()).toEqual([...lessonWords].sort());
   });
 
-  // BUG (legacy buildQuestions): "hangman" is in the type rotation but the switch has no
-  // "hangman" case, so it silently falls through to a definition question. (There is also a
-  // "picture" case calling an undefined makePictureQuestion, unreachable today.)
-  // buildQuestions is not used by the app (LessonScreen/LessonRunner use buildTypedQuestions).
-  it.skip("legacy buildQuestions should produce a hangman question", () => {
+  it("legacy buildQuestions should produce a hangman question", () => {
     const types = new Set(buildQuestions(lesson).map(q => q.type));
     expect(types.has("hangman")).toBe(true);
   });
