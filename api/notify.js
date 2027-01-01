@@ -1,4 +1,4 @@
-import webpush       from "web-push";
+import * as webpush  from "web-push";
 import { connectDB }  from "./_db.js";
 import { Subscription } from "../server/models/Subscription.js";
 import { Progress }   from "../server/models/Progress.js";

@@ -19,7 +19,7 @@ vi.mock("../server/models/Progress.js", () => ({ Progress: db.Progress }));
 vi.mock("../server/models/UserWords.js", () => ({ UserWords: db.UserWords }));
 vi.mock("../server/models/Share.js", () => ({ Share: db.Share }));
 vi.mock("../server/models/Subscription.js", () => ({ Subscription: db.Subscription }));
-vi.mock("web-push", () => ({ default: db.webpush }));
+vi.mock("web-push", () => ({ ...db.webpush }));
 
 function mockRes() {
   const res = { statusCode: 200, body: undefined, headers: {} };
