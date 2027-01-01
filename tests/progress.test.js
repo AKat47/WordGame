@@ -147,3 +147,23 @@ describe("userWords", () => {
     await expect(fetchSharedWords("x")).rejects.toThrow(/expired/);
   });
 });
+
+describe("sanitizeSharedWords / fetchSharedWords (untrusted share data)", () => {
+  it("drops malformed entries and coerces fields to bounded strings", async () => {
+    const { sanitizeSharedWords } = await import("../src/utils/userWords");
+    expect(sanitizeSharedWords("nope")).toEqual([]);
+    expect(sanitizeSharedWords([
+      { word: { evil: 1 } }, null, { word: "  " },
+      { word: "zest", meaning: 7, sentence: "s", image: "🍋", extra: "x" },
+    ])).toEqual([{ word: "zest", meaning: "", sentence: "s", image: "🍋" }]);
+    expect(sanitizeSharedWords([{ word: "a".repeat(500) }])[0].word).toHaveLength(100);
+  });
+
+  it("returns sanitised words with an honest count", async () => {
+    fetch.mockReturnValueOnce(jsonRes({ words: [{ word: "ok", meaning: "m" }, { word: 5 }], count: 2, ownerName: { x: 1 } }));
+    const data = await fetchSharedWords("ABC234");
+    expect(data.count).toBe(1);
+    expect(data.words).toEqual([{ word: "ok", meaning: "m", sentence: "", image: "📖" }]);
+    expect(data.ownerName).toBe("");
+  });
+});
