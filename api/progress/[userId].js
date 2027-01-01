@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     const doc = await Progress.findOneAndUpdate(
       { userId },
       { $set: { data: req.body } },
-      { upsert: true, new: true, runValidators: true }
+      { upsert: true, returnDocument: "after", runValidators: true }
     );
     return res.json(doc.data);
   } catch (err) {

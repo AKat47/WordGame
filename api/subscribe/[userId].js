@@ -24,7 +24,7 @@ export default async function handler(req, res) {
       await Subscription.findOneAndUpdate(
         { endpoint },
         { userId, endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       );
       return res.status(201).json({ ok: true });
     }

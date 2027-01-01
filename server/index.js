@@ -55,7 +55,7 @@ app.put("/api/progress/:userId", async (req, res) => {
     const doc = await Progress.findOneAndUpdate(
       { userId: req.params.userId },
       { $set: { data: req.body } },
-      { upsert: true, new: true, runValidators: true }
+      { upsert: true, returnDocument: "after", runValidators: true }
     );
     res.json(doc.data);
   } catch (err) {
@@ -81,7 +81,7 @@ app.put("/api/words/:userId", async (req, res) => {
     const doc = await UserWords.findOneAndUpdate(
       { userId: req.params.userId },
       { $set: { words } },
-      { upsert: true, new: true, runValidators: true }
+      { upsert: true, returnDocument: "after", runValidators: true }
     );
     res.json(doc.words);
   } catch (err) {
