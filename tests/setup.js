@@ -13,7 +13,7 @@ if (typeof globalThis.localStorage?.clear !== "function" && globalThis.jsdom) {
 
 // Tests must never reach a real network. Any test that needs fetch stubs it.
 beforeEach(() => {
-  localStorage.clear();
+  globalThis.localStorage?.clear?.(); // absent in @vitest-environment node files
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("Unexpected network call in test"))));
 });
 

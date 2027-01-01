@@ -70,9 +70,39 @@ export async function createShareCode(words, ownerName = "") {
  * @returns { words, ownerName, count, expiresAt }
  */
 export async function fetchSharedWords(code) {
-  const res = await fetch(`${API_BASE}/share/${code.toUpperCase().trim()}`);
+  const res = await fetch(`${API_BASE}/share/${encodeURIComponent(code.toUpperCase().trim())}`);
   if (res.status === 404) throw new Error("Code not found — check and try again.");
   if (res.status === 410) throw new Error("This code has expired (valid for 7 days).");
   if (!res.ok) throw new Error(`Server error ${res.status}`);
-  return res.json();
+  const data = await res.json();
+  // Shared data comes from another user: never trust its shape
+  const words = sanitizeSharedWords(data?.words);
+  return {
+    ...data,
+    words,
+    count:     words.length,
+    ownerName: typeof data?.ownerName === "string" ? data.ownerName.slice(0, 40) : "",
+  };
+}
+
+/**
+ * Keep only well-formed word objects from untrusted shared data, with
+ * string fields of bounded length. Malformed entries (e.g. a non-string
+ * `word`) would otherwise crash the My Words screen once saved locally.
+ */
+export function sanitizeSharedWords(list, max = 500) {
+  if (!Array.isArray(list)) return [];
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const out = [];
+  for (const w of list) {
+    if (!w || typeof w !== "object" || typeof w.word !== "string" || !w.word.trim()) continue;
+    out.push({
+      word:     str(w.word, 100),
+      meaning:  str(w.meaning, 1000),
+      sentence: str(w.sentence, 1000),
+      image:    str(w.image, 32) || "📖",
+    });
+    if (out.length >= max) break;
+  }
+  return out;
 }

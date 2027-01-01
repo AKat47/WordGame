@@ -4,6 +4,9 @@ import cors       from "cors";
 import mongoose   from "mongoose";
 import { Progress }  from "./models/Progress.js";
 import { UserWords } from "./models/UserWords.js";
+import {
+  isValidUserId, validateProgress, sanitizeWordList, redactMongoUri,
+} from "./lib/validation.js";
 
 /* ── Config ──────────────────────────────────────────────────────── */
 const PORT      = process.env.PORT      || 3001;
@@ -12,12 +15,22 @@ const MONGO_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/word-gar
 /* ── Express setup ───────────────────────────────────────────────── */
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "300kb" }));
+
+// Reject malformed user IDs before they reach a Mongo query
+app.param("userId", (req, res, next, id) =>
+  isValidUserId(id) ? next() : res.status(400).json({ error: "Invalid userId" })
+);
+
+const serverError = (label, res) => err => {
+  console.error(label, err);
+  res.status(500).json({ error: "Internal server error" });
+};
 
 /* ── MongoDB connection ──────────────────────────────────────────── */
 mongoose
   .connect(MONGO_URI)
-  .then(() => console.log("✅  MongoDB connected →", MONGO_URI))
+  .then(() => console.log("✅  MongoDB connected →", redactMongoUri(MONGO_URI)))
   .catch(err => console.error("❌  MongoDB error:", err.message));
 
 /* ── Health check ────────────────────────────────────────────────── */
@@ -30,13 +43,14 @@ app.get("/api/progress/:userId", async (req, res) => {
     // Return null (not 404) so the client can detect "no record yet"
     res.json(doc ? doc.data : null);
   } catch (err) {
-    console.error("GET progress error:", err);
-    res.status(500).json({ error: err.message });
+    serverError("GET progress error:", res)(err);
   }
 });
 
 /* ── PUT /api/progress/:userId  (upsert) ─────────────────────────── */
 app.put("/api/progress/:userId", async (req, res) => {
+  const invalid = validateProgress(req.body);
+  if (invalid) return res.status(400).json({ error: invalid });
   try {
     const doc = await Progress.findOneAndUpdate(
       { userId: req.params.userId },
@@ -45,8 +59,7 @@ app.put("/api/progress/:userId", async (req, res) => {
     );
     res.json(doc.data);
   } catch (err) {
-    console.error("PUT progress error:", err);
-    res.status(500).json({ error: err.message });
+    serverError("PUT progress error:", res)(err);
   }
 });
 
@@ -56,23 +69,23 @@ app.get("/api/words/:userId", async (req, res) => {
     const doc = await UserWords.findOne({ userId: req.params.userId });
     res.json(doc ? doc.words : []);
   } catch (err) {
-    console.error("GET words error:", err);
-    res.status(500).json({ error: err.message });
+    serverError("GET words error:", res)(err);
   }
 });
 
 /* ── PUT /api/words/:userId  (upsert full list) ──────────────────── */
 app.put("/api/words/:userId", async (req, res) => {
+  const { words, error } = sanitizeWordList(req.body);
+  if (error) return res.status(400).json({ error });
   try {
     const doc = await UserWords.findOneAndUpdate(
       { userId: req.params.userId },
-      { $set: { words: req.body } },
+      { $set: { words } },
       { upsert: true, new: true, runValidators: true }
     );
     res.json(doc.words);
   } catch (err) {
-    console.error("PUT words error:", err);
-    res.status(500).json({ error: err.message });
+    serverError("PUT words error:", res)(err);
   }
 });
 

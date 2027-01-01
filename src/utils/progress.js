@@ -27,11 +27,16 @@ const DEFAULT_PROGRESS = {
 export function getUserId() {
   let id = localStorage.getItem(USER_ID_KEY);
   if (!id) {
-    // Simple UUID v4 without a library
-    id = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
-      const r = (Math.random() * 16) | 0;
-      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-    });
+    // The ID is the only key to this user's server data, so prefer a
+    // cryptographically secure UUID; fall back for very old browsers.
+    if (typeof globalThis.crypto?.randomUUID === "function") {
+      id = globalThis.crypto.randomUUID();
+    } else {
+      id = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+        const r = (Math.random() * 16) | 0;
+        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+      });
+    }
     localStorage.setItem(USER_ID_KEY, id);
   }
   return id;
